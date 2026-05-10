@@ -22,9 +22,9 @@ Sync hours from did into the legacy timereg.example.com timesheet.
 ## Architecture
 
 ```
-Calendar (Outlook)  -- owa-cal -->  did  -- did-cli -->  timereg-cli  -->  timereg.example.com
-                                     |
-                                     +-->  (future) xledger-cli, swodp-cli, ...
+Calendar (Outlook)  -- owa-cal (cj-owa-tools) -->  did  -- did-cli -->  timereg-cli  -->  timereg.example.com
+                                                    |
+                                                    +-->  (future) xledger-cli, swodp-cli, ...
 ```
 
 `timereg-cli` is one leg of the fan-out from `did`. It reads confirmed did
