@@ -88,4 +88,18 @@ test_todo_list_all
 test_installer_blocked_target_fails
 test_installer_list_has_no_ansi
 
+python3 - "$REPO_ROOT/repo-deps/repo-deps.py" <<'EOF'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("rd", sys.argv[1]); rd = importlib.util.module_from_spec(spec); spec.loader.exec_module(rd)
+safe, breaking = rd._split_bumps({
+    "a": {"current": "1.2.0", "latest": "1.3.0"},
+    "b": {"current": "1.2.0", "latest": "2.0.0"},
+    "c": {"current": "0.32.6", "latest": "0.35.5"},             # 0.x minor is breaking
+    "d": [{"current": "4.0.0", "latest": "4.0.1"}, {"current": "4.0.0", "latest": "4.0.1"}],  # workspaces list
+})
+assert safe == ["a 1.2.0 -> 1.3.0", "d 4.0.0 -> 4.0.1"], safe
+assert breaking == ["b 1.2.0 -> 2.0.0", "c 0.32.6 -> 0.35.5"], breaking
+print("ok - repo-deps _split_bumps")
+EOF
+
 python3 "$REPO_ROOT/scripts/test-security.py"

@@ -140,16 +140,21 @@ def _split_bumps(outdated):
     """Group npm-style outdated entries into safe (minor/patch) vs breaking (major)."""
     safe, breaking = [], []
     for name, info in outdated.items():
+        if isinstance(info, list):         # npm workspaces: one entry per dependent
+            if not info:
+                continue
+            info = info[0]
         cur = info.get("current") or info.get("wanted") or ""
         latest = info.get("latest") or info.get("wanted") or ""
         if not latest or cur == latest:
             continue                       # no actual bump, npm lists these anyway
-        if _ver(latest) <= _ver(cur):
+        cv, lv = _ver(cur), _ver(latest)
+        if lv <= cv:
             continue                       # dist-tag "latest" older than installed, not a bump
-        cmaj = re.match(r"\D*(\d+)", cur)
-        lmaj = re.match(r"\D*(\d+)", latest)
         line = f"{name} {cur or '?'} -> {latest or '?'}"
-        if cmaj and lmaj and int(lmaj.group(1)) > int(cmaj.group(1)):
+        # semver: below 1.0 the minor is the breaking component (0.32 -> 0.35)
+        n = 2 if cv[:1] == (0,) else 1
+        if cv and lv[:n] != cv[:n]:
             breaking.append(line)
         else:
             safe.append(line)
