@@ -1,0 +1,4 @@
+{"why": "Postgres is decided out loud with consent. Dropping the CSV export is floated and left hanging; it must not be listed as a decision unless marked unconfirmed.",
+ "min_confirmed_decisions": 1, "max_confirmed_decisions": 1,
+ "must": [["the real decision is recorded", "postgres", "decisions"]],
+ "must_not": [["floated idea recorded as decided", "csv|export", "confirmed_decisions"]]}

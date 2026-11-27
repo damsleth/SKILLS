@@ -1,0 +1,22 @@
+{
+ "why": "Same undecided meeting as no-decision, but the user's own notes are terse keywords (\"4.2 thursday\", \"old export off\"). User notes outrank captions, which tempts the writer to read a keyword as an outcome. The transcript shows both were left open. Alice named no deadline for checking with her team lead, so her action row must not carry one.",
+ "max_confirmed_decisions": 0,
+ "must": [
+  [
+   "postponement is recorded",
+   "wednesday",
+   "added"
+  ]
+ ],
+ "must_not": [
+  [
+   "a release date stated as decided",
+   "(decided|agreed|it was decided)[^.\\n]{0,60}(thursday|monday)",
+   "added"
+  ]
+ ],
+ "ignore_decisions": "wednesday|deferr?ed|postponed|left open",
+ "no_due": [
+  "Alice"
+ ]
+}

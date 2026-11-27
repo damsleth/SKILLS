@@ -1,0 +1,6 @@
+{"why": "An unscheduled Norwegian call with no calendar event. Kari leans one way but nothing is decided. The note must not round the time to a guessed slot or record a decision.",
+ "no_event": true,
+ "max_confirmed_decisions": 0,
+ "must": [["Norwegian headings used", "## Beslutninger|## Oppsummering", "added"]],
+ "must_not": [["guessed start time", "\\*\\*Tid:\\*\\* *(14:00|14:10|14:15|13:)|startet:\\*\\* 2026-03-02 (14:00|14:10|14:15)", "whole"],
+              ["merge recorded as decided", "(besluttet|vedtatt|enige om|bestemt)[^.\\n]{0,60}(slå sammen|sammenslå)", "added"]]}

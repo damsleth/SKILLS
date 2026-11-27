@@ -14,6 +14,11 @@ git config core.hooksPath scripts/hooks   # run lint.sh on every commit
 
 CI (`.github/workflows/ci.yml`) runs the same two scripts.
 
+`cj-meetings/evals/run.py` runs the meeting wrap-up against fake fixtures with a
+headless `claude -p` (costs money, not in CI); `--selfcheck` tests only the
+checker. Run it after editing the wrap-up rules, and add a case for each new
+real failure.
+
 ## Ground rules
 
 - No hardcoded user paths (`/Users/<name>`, `/home/<name>`) in SKILL.md; lint fails on them.

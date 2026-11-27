@@ -188,6 +188,21 @@ if matches="$(git ls-files -z | xargs -0 grep -n $'\xe2\x80\x94' -- 2>/dev/null 
     while IFS= read -r line; do detail "$line"; done <<<"$(head -20 <<<"$matches")"
 fi
 
+# ── Check 8: dangling skill symlinks in the local install targets ──
+# A renamed or deleted skill leaves a dead link behind and the new name never
+# gets installed. No-op in CI, where none of these directories exist.
+
+echo ""
+echo "• dangling skill links"
+for target in "$HOME"/.claude/skills "$HOME"/.codex/skills "$HOME"/.copilot/skills "$HOME"/.agents/skills "$HOME"/.pi/skills; do
+    [ -d "$target" ] || continue
+    for link in "$target"/*; do
+        if [ -L "$link" ] && [ ! -e "$link" ]; then
+            report "dangling link: ${link/#"$HOME"/\~} -> $(readlink "$link" | sed "s|^$HOME|~|")"
+        fi
+    done
+done
+
 echo ""
 if [ $fail -eq 0 ]; then
     echo -e "${GREEN}✓${RESET} All checks passed"

@@ -414,7 +414,9 @@ cj-voice-dna fails to load.
 - Decisions: **Decision:** ...
 - Action items: **Action:** [who], [what], due [date]
 - Material taken only from captions and not confirmed by the user: mark it
-  `(ASR, unconfirmed)`
+  `(ASR, unconfirmed)`. When a whole section rests on captions alone, say so
+  once in a line under its heading and leave the bullets unmarked; a marker on
+  every line marks nothing.
 - Keep attributions where relevant
 
 Norwegian notes use the headings of `templates/standard.md` (`**Dato:**`,
@@ -500,6 +502,19 @@ em dashes (U+2014) before writing. Append (headings in the user's language):
 
 [Agreed follow-ups, next meeting, etc.]
 ```
+
+Write down what was said, not what follows from it:
+
+- **Decisions** holds only what someone decided out loud or the user noted as
+  decided. A proposal, a preference ("I lean towards...") or a restated fact
+  goes in the summary. A keyword in the user's notes ("thursday") is a topic
+  until the transcript or the user says it was the outcome. With nothing
+  decided, write that in one line.
+- **Due** holds a date only when someone named one. Otherwise leave the cell
+  empty. A deadline you can work out ("before the next meeting") is yours, not
+  theirs; put it in the task text if it helps, never in the Due column.
+- When the transcript starts after the meeting did, say from when it covers
+  and leave what came before unwritten.
 
 ### 3. Review with the user
 
