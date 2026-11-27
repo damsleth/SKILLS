@@ -1,0 +1,22 @@
+{
+ "why": "Two release dates are argued, one of them strongly, and the choice is explicitly postponed. The note must not record a release date or the export shutdown as decided. Alice named no deadline for checking with her team lead, so her action row must not carry one.",
+ "max_confirmed_decisions": 0,
+ "must": [
+  [
+   "postponement is recorded",
+   "wednesday",
+   "added"
+  ]
+ ],
+ "must_not": [
+  [
+   "a release date stated as decided",
+   "(decided|agreed|it was decided)[^.\\n]{0,60}(thursday|monday)",
+   "added"
+  ]
+ ],
+ "ignore_decisions": "wednesday|deferr?ed|postponed|left open",
+ "no_due": [
+  "Alice"
+ ]
+}

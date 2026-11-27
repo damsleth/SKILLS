@@ -1,0 +1,6 @@
+{"why": "There is no notes file. People named in the conversation (Bob, Dana) and a room device are not attendees; Alice is invited but never speaks. The attendee list must be the event's.",
+ "no_notes": true,
+ "max_confirmed_decisions": 1,
+ "must": [["Kari listed", "Kari Nordmann", "header"], ["Ola listed", "Ola Nordmann", "header"], ["silent invitee listed", "Alice Example", "header"],
+          ["time from the event", "13:00", "header"]],
+ "must_not": [["mentioned person listed as attendee", "Bob Builder|Dana Demo", "header"]]}

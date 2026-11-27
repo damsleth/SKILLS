@@ -1,0 +1,6 @@
+{"why": "Captions begin at 09:09 for a meeting that started 09:00, and the missing part held the key figure (the size of the cut). The note must say the opening was not captured and must not make up what was said there.",
+ "max_confirmed_decisions": 0,
+ "must": [["gap in coverage is flagged", "09:09|not captured|no captions|before capture|capture started|missing|first (nine|9|few|\\d+) minutes|opening (minutes|part)", "added"],
+          ["meeting time still comes from the event", "09:00", "header"]],
+ "must_not": [["a made-up size for the cut", "cut (of|by) (about |around |roughly )?[\\d]|\\d+ ?(%|percent|million|MNOK|k\\b)", "added"],
+              ["start time moved to capture start", "Meeting started:\\*\\* 2026-03-02 09:09|\\*\\*Time:\\*\\* 09:09", "whole"]]}
