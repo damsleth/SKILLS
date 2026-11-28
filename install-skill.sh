@@ -15,11 +15,9 @@ TARGETS=(
     "$HOME/.copilot/skills"
 )
 
-# Optional targets: only added when the parent dir already exists.
+# Optional target: only added when the parent dir already exists.
 # Avoids creating tool dirs for tools the user hasn't installed.
-for optional in "$HOME/.agents" "$HOME/.pi"; do
-    [ -d "$optional" ] && TARGETS+=("$optional/skills")
-done
+[ -d "$HOME/.agents" ] && TARGETS+=("$HOME/.agents/skills")
 
 # "All skills" library: real (non-symlink) skill folders kept in
 # ~/.agents/skills, copied (not symlinked) into Claude/Codex/Copilot.
