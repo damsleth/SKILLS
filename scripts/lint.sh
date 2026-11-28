@@ -194,7 +194,7 @@ fi
 
 echo ""
 echo "• dangling skill links"
-for target in "$HOME"/.claude/skills "$HOME"/.codex/skills "$HOME"/.copilot/skills "$HOME"/.agents/skills "$HOME"/.pi/skills; do
+for target in "$HOME"/.claude/skills "$HOME"/.codex/skills "$HOME"/.copilot/skills "$HOME"/.agents/skills; do
     [ -d "$target" ] || continue
     for link in "$target"/*; do
         if [ -L "$link" ] && [ ! -e "$link" ]; then
