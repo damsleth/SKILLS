@@ -196,7 +196,11 @@ def check(root, rel, tier, network, stale_days):
     if network:
         ok, url = git(repo, "remote", "get-url", "origin")
         if ok and url:
-            alive, _ = git(repo, "ls-remote", "--exit-code", "-h", "origin",
+            # https, not ssh: an unattended run cannot answer the ssh agent's approval
+            # prompt, and https auth goes through the git credential helper (gh)
+            alive, _ = git(repo, "-c", "url.https://github.com/.insteadOf=git@github.com:",
+                           "-c", "url.https://github.com/.insteadOf=ssh://git@github.com/",
+                           "ls-remote", "--exit-code", "-h", "origin",
                            timeout=LSREMOTE_TIMEOUT)
             if not alive:
                 r["dead_remote"] = url
