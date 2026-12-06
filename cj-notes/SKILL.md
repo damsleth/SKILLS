@@ -140,10 +140,10 @@ ledger init --ledger-notes-dir <dir> --source-notes-dir <vault>
 ### Create or update
 
 1. Search: `rg -l "<topic>" {ledger}` and `fd "<type>__|<slug>" {ledger}`.
-2. New note: `ledger notes add --type <fact|pref|loop|concept|goal|id> --no-inbox --scope <scope> --tag <tag> --link <path> "<body>"`. It picks the slug, applies the template, files the note and logs the `created` timeline entry. Drop `--no-inbox` to stage in `00_inbox/` for triage.
+2. New note: `ledger notes add --type <fact|pref|loop|concept|goal|id> --no-inbox --sphere <sphere> --project <hub> --person "<name>" --tag <tag> --link <path> "<body>"`. It picks the slug, applies the template, files the note and logs the `created` timeline entry. Run it from the repo the note is about: the working directory links the project hub (or the repo) and the sphere follows from it. `--sphere` is a slug from the `spheres:` registry (`~/.config/ledger/config.yaml`); a typed note without one is refused, so drop `--no-inbox` when you cannot tell and the sphere gets set in triage. Scope follows the sphere; pass `--scope` only to override. Repeat `--person` for each person the note is about. Put enough context in the body (customer, system, why it matters) that the note makes sense months later without the chat. Loops also take `--next-action "<concrete step>"`.
 3. Existing note: edit the file, bump `updated`, then log the change (below).
 
-An open loop needs a `status` and a concrete `Next action` checkbox.
+An open loop needs a `status` and a concrete `Next action` checkbox (`--next-action`, never the template text).
 
 ### Timeline logging
 
