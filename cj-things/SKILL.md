@@ -140,17 +140,16 @@ Bulk delete via query filters needs `--confirm=delete --yes`.
 
 `update*` commands need a Things URL-scheme token in `THINGS_AUTH_TOKEN`.
 
-**On this machine the token lives in 1Password** and resolves via the `secret` helper
-(`~/.config/zsh/secrets.zsh`), so there is no need to touch the Things UI:
+The harness shells usually have the token already: `THINGS_AUTH_TOKEN` is exported
+from `~/.config/zsh/.env`. Check before resolving it:
 
 ```bash
-source ~/.config/zsh/secrets.zsh 2>/dev/null   # required in harness/non-interactive shells:
-                                        # the snapshot has a stale `secret` fn and loses
-                                        # OP_SECRETS. Trailing compdef error is harmless;
-                                        # don't `&&` directly after source.
-tok=$(secret THINGS_AUTH_TOKEN -p)
-THINGS_AUTH_TOKEN="$tok" things update --id=<UUID> --completed
+[ -n "${THINGS_AUTH_TOKEN:-}" ] || THINGS_AUTH_TOKEN=$(zsh -c 'source ~/.config/zsh/secrets.zsh >/dev/null 2>&1; secret THINGS_AUTH_TOKEN -p')
+THINGS_AUTH_TOKEN="$THINGS_AUTH_TOKEN" things update --id=<UUID> --completed
 ```
+
+`secrets.zsh` and `secret` are zsh: sourcing them from bash fails with
+`secret: command not found`, so the fallback runs them inside `zsh -c`.
 
 Never print the token. Pass it inline, and redact `auth-token=` from any echoed
 URLs (`sed -E 's/auth-token=[^&" ]+/auth-token=REDACTED/g'`).
