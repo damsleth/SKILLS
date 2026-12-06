@@ -110,7 +110,7 @@ When `yaams` exists:
 
 1. Collect the background ingest from Boot step 0. It takes about 2 minutes (Teams channels dominate); wait up to about 3 before querying the existing index, and say so. Its final `{"type":"result",...}` envelope gives `stats.totals` and per-source `stats.sources.*.new`; `error.failed_sources` lists sources to mention, not block on (a source failing on macOS permissions, such as `imessage`, is routine).
 2. Derive 2–3 themes from the previous note's headline and topic sections, the running notes in play, and today's meeting subjects.
-3. `yaams query "<theme>" --top-k 5 --json` per theme. Each hit's title is `subject` and its text is `content_preview` (about 400 chars); there are no `title` or `text` keys. Stdout may start with a progress line, so parse from the first `{`.
+3. `yaams query "<theme>" --top-k 5 --json` per theme. Each hit's title is `subject` and its text is `content_preview` (about 400 chars); there are no `title` or `text` keys. The author is `sender`: in a 1:1 Teams chat `subject` is the other party, not who wrote it. Stdout may start with a progress line, so parse from the first `{`.
 
 When `ledger` exists, read `{ledger}/08_indices/context.md` and run `sheep status`; `ledger briefing` adds open loops near or past due. The index is generated and lags: compare its `Latest source update:` line with `sheep status`, and when sleep is overdue the loop files in `05_open_loops/` win. Verify a loop there before mentioning it. Open-loop counts and sleep status go in the briefing only, never the note; ledger writes go through cj-notes.
 

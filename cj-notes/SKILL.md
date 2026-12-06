@@ -111,7 +111,7 @@ ledger init --ledger-notes-dir <dir> --source-notes-dir <vault>
 
 1. The ledger config (read directly, as in *Resolve the vault*, or via `ledger paths --json`) gives `ledger_root` (code, `templates/`, `schema.yaml`), `ledger_notes_dir` (the corpus, `{ledger}` below) and `source_notes_dir`. Use the literal resolved paths in commands; `$VAR` syntax triggers permission prompts.
 2. Read `{ledger}/08_indices/context.md`: the essential facts, active loops and key preferences. For deeper lookups use `{ledger}/08_indices/index.md` or `index.json`, loaded on demand.
-3. Before any write, run `sheep status`; when it says sleep is due, run `sheep sleep` and `sheep index` first. Pure queries skip this.
+3. Before any write, run `sheep status`. A due sleep is not yours to run for a single note: `sheep sleep` only prints a manual checklist, and the weekly `sheep-sleep-check` job does the consolidation. Pure queries skip this.
 
 `ledger` and `sheep` read the config from any directory; stay in the user's working directory and leave unrelated repositories alone.
 
