@@ -396,6 +396,35 @@ def meeting_window(wins):
     return max(rest)[1] if rest else None
 
 
+_WINDOWS_JS = (
+    "ObjC.import('CoreGraphics');JSON.stringify(ObjC.deepUnwrap(ObjC.castRefToObject("
+    "$.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly"
+    " | $.kCGWindowListExcludeDesktopElements, $.kCGNullWindowID))))"
+)
+
+
+def window_id(r):
+    """CGWindowID of the Teams window with bounds `r`, or None.
+
+    `screencapture -l <id>` grabs that window's own pixels even when another
+    window covers it; `-R <rect>` grabs whatever is on top. AX and Quartz both
+    use global top-left points, so the AX rect matches kCGWindowBounds.
+    """
+    try:
+        pids = {int(p) for p in subprocess.check_output(["pgrep", "-x", PROCESS]).split()}
+        out = subprocess.run(["osascript", "-l", "JavaScript", "-e", _WINDOWS_JS],
+                             capture_output=True, text=True, timeout=10).stdout
+        wins = json.loads(out)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return None
+    for w in wins:
+        b = w.get("kCGWindowBounds") or {}
+        if w.get("kCGWindowOwnerPID") in pids and tuple(
+                int(b.get(k, -1)) for k in ("X", "Y", "Width", "Height")) == tuple(r):
+            return w.get("kCGWindowNumber")
+    return None
+
+
 def shot_target(notes, stamp):
     """(png path, embed line) for a screenshot belonging to the notes file.
 
@@ -440,8 +469,14 @@ def shot(app, target):
     else:
         path, embed = shot_target(target, stamp)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    subprocess.run(["screencapture", "-x", "-R", ",".join(map(str, r)), path],
-                   check=True)
+    wid = window_id(r)
+    if wid:
+        cmd = ["screencapture", "-x", "-o", "-l", str(wid), path]
+    else:
+        print("teams-captions: window id not found; capturing the screen region, "
+              "so keep other windows off the meeting window", file=sys.stderr)
+        cmd = ["screencapture", "-x", "-R", ",".join(map(str, r)), path]
+    subprocess.run(cmd, check=True)
     preview = os.path.join(tempfile.gettempdir(), "preview-" + os.path.basename(path))
     subprocess.run(["sips", "-Z", "1400", path, "--out", preview],
                    check=True, stdout=subprocess.DEVNULL)
