@@ -1,6 +1,6 @@
 ---
 name: cj-ab
-description: Agent bridge, hand one task (plus an optional file) to another coding agent (claude, codex, copilot) via the bundled `agent-bridge` CLI and get its answer back. Use when the user says "send this to codex/claude/copilot", "ask codex", "/cj-ab"; to delegate a self-contained subtask to an agent better suited for it; to get a second opinion or cross-check your own answer, review or diff; to translate code between languages or syntaxes; or to get an alternative draft to compare against yours.
+description: Agent bridge, hand one task (plus an optional file) to another coding agent (claude, codex, copilot, gemini) via the bundled `agent-bridge` CLI and get its answer back. Use when the user says "send this to codex/claude/copilot/gemini", "ask codex", "/cj-ab"; to delegate a self-contained subtask to an agent better suited for it; to get a second opinion or cross-check your own answer, review or diff; to translate code between languages or syntaxes; or to get an alternative draft to compare against yours.
 ---
 
 # cj-ab (agent bridge)
@@ -8,8 +8,10 @@ description: Agent bridge, hand one task (plus an optional file) to another codi
 `agent-bridge` runs one headless prompt against another agent CLI and streams that agent's answer to stdout:
 
 ```bash
-agent-bridge [-m light|medium|heavy|<model>] <claude|codex|copilot> "<prompt>"|- [file_path]
+agent-bridge [-m light|medium|heavy|<model>] <claude|codex|copilot|gemini> "<prompt>"|- [file_path]
 ```
+
+`gemini` runs the Antigravity CLI (`agy`).
 
 If `agent-bridge` is not on PATH, call it by path from this skill folder.
 

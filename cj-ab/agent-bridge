@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""agent-bridge [-m light|medium|heavy|<model>] <claude|codex|copilot> "<prompt>"|- [file_path]
+"""agent-bridge [-m light|medium|heavy|<model>] <claude|codex|copilot|gemini> "<prompt>"|- [file_path]
 
 Runs one headless prompt against another agent CLI and streams its answer to stdout.
 """
@@ -10,21 +10,23 @@ import subprocess
 import sys
 
 # Bridged agents are trusted subagents: no sandbox, no approval prompts, full tool/path/URL access.
-# Every CLI reads the prompt from stdin, so prompt size is not bound by ARG_MAX.
+# Every CLI but agy reads the prompt from stdin, so prompt size is not bound by ARG_MAX.
 COMMANDS = {
     "claude": ["claude", "-p", "--dangerously-skip-permissions"],
     "codex": ["codex", "exec", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "-"],
     "copilot": ["copilot", "--silent", "--allow-all"],
+    "gemini": ["agy", "--dangerously-skip-permissions"],  # Antigravity CLI; prompt appended as --print=
 }
 
 # ponytail: tier names are a cache of each CLI's model list (`claude --help`, `codex debug models`,
-# `copilot help config`); refresh when a generation ships. Each tier names the NEWEST model of its line
+# `copilot help config`, `agy models`); refresh when a generation ships. Each tier names the NEWEST model of its line
 # (gpt-6.1-sol over gpt-6-sol, claude-sonnet-5.5 over claude-sonnet-5); claude's bare aliases track it
 # by themselves. Any other -m value passes through as-is.
 TIERS = {
     "claude": {"light": "sonnet", "medium": "opus", "heavy": "mythos"},
     "codex": {"light": "gpt-6.1-terra", "medium": "gpt-6.1-sol", "heavy": "gpt-6-astra"},
     "copilot": {"light": "gpt-6.1-terra", "medium": "gpt-6.1-sol", "heavy": "gpt-6-astra"},
+    "gemini": {"light": "gemini-4-hydrogen", "medium": "gemini-4-neon", "heavy": "gemini-4-carbon"},
 }
 
 
@@ -59,6 +61,11 @@ def main():
     cmd = list(COMMANDS[a.target])
     if a.model:
         cmd[1:1] = ["--model", TIERS[a.target].get(a.model, a.model)]
+    if a.target == "gemini":
+        # agy -p ignores stdin; `=` form keeps a prompt starting with "-" from parsing as a flag.
+        # shortcut: argv caps the prompt at ARG_MAX (~1 MB on macOS); switch to --input-format stream-json if hit.
+        cmd.append(f"--print={prompt}")
+        prompt = ""
 
     try:
         # Own process group, so a cancelled call takes the whole agent tree down with it.
