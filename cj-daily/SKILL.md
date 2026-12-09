@@ -81,7 +81,7 @@ The note holds no task state: no `- [ ]` checkboxes and no copies of open work. 
 - **Four stores, four jobs:** Azure DevOps holds work items others assign and is authoritative for their status; Things holds the user's own next steps and brain dumps; ledger loops hold reasoning and the ambient todo list agents pick up; repo `.plans/` holds repo-scoped todos and long-form plans.
 - **Things vs ADO:** a Things task never *is* an ADO work item. It may carry an ADO id in its title, and is then a personal sub-step closed on its own terms. Say nothing about `⧉` rows unless a Things task duplicates the work item outright (same title, no personal step): cancel it. Personal sub-steps stay out of ADO, and any ADO comment needs the user's explicit OK.
 - **Exception:** a deadline landing today or tomorrow may appear as a single `🎯` bullet, two at most, because it changes the shape of the day.
-- **Write:** an actionable item from Step 1 or Step 4 that no source tracks yet (dedupe with `now --grep <keyword>` when available) goes to Things via cj-things, in the area `things areas --json` matches; a dated item gets `--deadline`, a blocked one `--tags Avventer`. With no task manager installed, list it in the briefing for the user to file.
+- **Write:** an actionable item from Step 1 or Step 4 that no source tracks yet (dedupe with `now --grep <keyword>` when available) goes to Things via cj-things, in the area `things areas --json` matches; a dated item gets `--deadline`, a blocked one the waiting tag that `things tags` lists (`--tags Waiting`). With no task manager installed, list it in the briefing for the user to file.
 - Something the user says is done → complete it in its source and log it.
 - Stale deadlines (long past) → flag once and offer to clear.
 
