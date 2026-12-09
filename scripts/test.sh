@@ -35,7 +35,7 @@ test_todo_archive_collision() {
     count="$(find .plans/done -maxdepth 1 -type f -name '*.md' | wc -l | tr -d ' ')"
     [ "$count" = "2" ] || fail "expected 2 archived plans, got $count"
     [ -f .plans/done/repeatable-plan.md ] || fail "missing first archived plan"
-    find .plans/done -maxdepth 1 -type f -name 'repeatable-plan-*.md' | grep -q . || fail "missing collision-suffixed archived plan"
+    [ -n "$(find .plans/done -maxdepth 1 -type f -name 'repeatable-plan-*.md' -print -quit)" ] || fail "missing collision-suffixed archived plan"
     pass "todo archives colliding plan slugs without overwrite"
 }
 

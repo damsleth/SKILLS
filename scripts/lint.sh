@@ -150,7 +150,7 @@ for skill_file in "${skill_files[@]}"; do
     echo "• $rel"
 
     # 3a: frontmatter
-    if ! head -1 "$skill_file" | grep -q '^---$'; then
+    if [ "$(head -1 "$skill_file")" != "---" ]; then
         report "$rel: missing YAML frontmatter (first line is not '---')"
         continue
     fi
