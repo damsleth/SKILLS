@@ -8,9 +8,8 @@ description: Manage Things 3 (Cultured Code) tasks, projects, and areas from the
 ## Overview
 
 `things` is a macOS CLI for [Things 3](https://culturedcode.com/things/) by Cultured Code.
-Use the [damsleth/things3-cli](https://github.com/damsleth/things3-cli) fork of
-[ossianhempel/things3-cli](https://github.com/ossianhempel/things3-cli): it adds
-field-clearing via empty flag values, which upstream silently drops.
+Install with `brew install ossianhempel/tap/things3-cli` (v0.4.0 or later, which clears a
+field when you pass an empty flag value such as `--deadline=""`).
 
 It talks to the app three ways, which is what decides whether a command needs setup:
 
@@ -28,7 +27,7 @@ macOS only. Run `things help <command>` for the authoritative flag list, or read
 ## Boot
 
 ```bash
-command -v things        # the fork, installed from damsleth/things3-cli
+command -v things        # brew install ossianhempel/tap/things3-cli
 things --version         # CLI + detected Things.app version
 things auth              # token status, required only for `update*`
 ```
