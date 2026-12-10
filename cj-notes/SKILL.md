@@ -156,7 +156,7 @@ Only when `ledger people --help` succeeds. A hub is one note per person (`10_peo
 - Find the hub: `ledger people resolve "<name or alias>"` (prints the slug, exit 1 when none). `ledger people list`, `ledger projects list`.
 - Log an observation, dated when it happened: `ledger people log <slug> --agent --date YYYY-MM-DD "<one line>"`. Same verbs for `ledger projects`.
 - Always pass `--agent` for anything you write; it marks the line `(agent)` until the user reviews it (`ledger unreviewed`, `ledger unreviewed --accept <path>`), so yaams never treats it as human-reviewed.
-- A person with no hub: do not create one on your own. Mention the person once at the end ("Kari Hansen has no hub; create one?"), and on yes run `ledger people add <first_last> --title "<Full Name>" --entity "<yaams canonical>" --sphere <work|brkh|family|friends> --who "<one line>" --agent`.
+- A person with no hub: do not create one on your own. Mention the person once at the end ("Kari Hansen has no hub; create one?"), and on yes run `ledger people add <first_last> --title "<Full Name>" --entity "<yaams canonical>" --sphere <sphere> --who "<one line>" --agent`, where `<sphere>` is a slug from the `spheres:` registry.
 - Other notes that are about a person or project get `people: [<slug>]` / `projects: [<slug>]` in their frontmatter, so `ledger people show <slug>` lists them.
 - Sensitive details about others (health, family matters) stay out of hubs; `ledger people log` refuses private-fenced text because a one-line log entry cannot keep a fence.
 
