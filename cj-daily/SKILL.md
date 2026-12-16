@@ -116,6 +116,8 @@ When `ledger` exists, read `{ledger}/08_indices/context.md` and run `sheep statu
 
 **Briefing**, in the language the user triggered with: new signals per source, failed sources, today's meetings, open work worth knowing, and the 2–4 threads recall surfaced that no note holds yet. An event worth logging seeds the log; reasoning goes to Step 2b; noise goes nowhere.
 
+**Spoken briefing**, interactive runs only, when the cj-tts skill is installed. The overlay (`~/.config/cj-skills/cj-daily.md`) records the user's choice as `spoken briefing: yes|no`; when the line is missing, ask once whether they also want the briefing as audio and append their answer there. On `yes`, voice the briefing through cj-tts: six to ten rows, one voice for work and the other for everything else, opening with the weekday and date and closing with one line about the shape of the day. Continue with the note while it renders; when cj-tts saves the audio instead of playing it, put its `afplay` line in the chat summary.
+
 ## Step 5 – Write the note
 
 Match the journal's existing notes. Default shape:
