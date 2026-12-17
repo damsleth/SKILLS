@@ -52,7 +52,7 @@ speak --status
 
 Any local client can drive the daemon directly. Requests must use host `127.0.0.1:7861` or `localhost:7861`, carry no foreign `Origin`, and POST `Content-Type: application/json`; anything else gets 403, so web pages cannot reach the speakers.
 
-- `POST /say` `{"lines":[{"text","voice":"caramel-2-female|caramel-2-male","tone"}],"gap":0.4,"interrupt":false,"best_of":1}` → 202 `{"job":n}`
-- `POST /render`: the same body plus `"out": "/abs/path.wav"`; renders all lines into that file instead of playing, and answers when done → 200 `{"path","seconds"}`
+- `POST /say` `{"lines":[{"text","voice":"caramel-2-female|caramel-2-male","tone"}],"gap":0.4,"interrupt":false}` → 202 `{"job":n}`; streams to the speakers through `ffplay` as it renders
+- `POST /render`: the same body plus `"out": "/abs/path.wav"` and optional `"best_of": 1-4`; renders all lines into that file instead of playing, and answers when done → 200 `{"path","seconds"}`
 - `POST /stop` → 200
 - `GET /status` → `{"loaded","speaking","queued"}`

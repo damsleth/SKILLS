@@ -72,7 +72,8 @@ def main():
     p.add_argument("-v", "--voice", default="f")
     p.add_argument("-t", "--tone", default="normal")
     p.add_argument("-g", "--gap", type=float, default=0.4, help="seconds of silence between lines")
-    p.add_argument("-b", "--best-of", type=int, default=1, help="takes per line, 1-4 (more = cleaner, slower)")
+    p.add_argument("-b", "--best-of", type=int, default=1,
+                   help="takes per line for saved files, 1-4 (more = cleaner, slower); live playback streams one take")
     p.add_argument("-i", "--interrupt", action="store_true", help="stop current speech first")
     p.add_argument("-o", "--output", type=Path, help="save to this .wav instead of playing")
     p.add_argument("--stop", action="store_true")

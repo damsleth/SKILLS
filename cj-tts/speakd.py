@@ -1,14 +1,15 @@
 """speakd: keeps Caramel-2 warm and plays scripts of lines on the Mac speakers.
 
-POST /say    {"lines":[{"text","voice","tone"}], "gap":0.4, "interrupt":false, "best_of":1} -> 202 {"job":n}
+POST /say    {"lines":[{"text","voice","tone"}], "gap":0.4, "interrupt":false} -> 202 {"job":n}
 POST /render same body plus "out": "/abs/path.wav"; renders the lines into one file instead of playing,
              blocks until done -> 200 {"path","seconds"}
 POST /stop   stop playback, clear the queue
 GET  /status {"loaded","speaking","queued"}
 
-Lines are generated one at a time and played as soon as each is ready, so the
-next line renders while the current one plays. The model unloads after
---idle seconds without work and reloads (about a second) on the next request.
+/say streams: audio reaches the speakers in 320 ms chunks as the model makes
+them, so the first sound comes a fraction of a second after the request. Only
+/render uses best_of and full mastering. The model unloads after --idle seconds
+without work and reloads (about a second) on the next request.
 
 Run it with the Caramel-2 checkout's venv; CARAMEL_HOME (default ~/code/caramel-2) locates it.
 """
@@ -19,6 +20,7 @@ import itertools
 import json
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,6 +40,12 @@ MAX_REQUEST_BYTES = 1_000_000
 MAX_LINES = 200
 MAX_LINE_CHARS = 1000
 TMP = Path(tempfile.gettempdir()) / "speakd"
+# launchd's PATH lacks Homebrew, hence the fallback.
+FFPLAY = [shutil.which("ffplay") or "/opt/homebrew/bin/ffplay", "-nostats", "-nodisp", "-autoexit", "-loglevel", "error",
+          "-f", "f32le", "-sample_rate", str(SAMPLE_RATE), "-ch_layout", "mono", "-i", "-"]
+# shortcut: one fixed gain lifts raw vocoder output (about -20 LUFS) to near the -16 LUFS /render masters to;
+# master per line if loudness drifts audibly between lines.
+GAIN = 10 ** (4 / 20)
 
 
 def log(msg: str):
@@ -48,25 +56,22 @@ class Speaker:
     def __init__(self, idle: float):
         self.idle = idle
         self.jobs = queue.Queue()   # (epoch, job, lines, gap, best_of, render); render None means play
-        self.clips = queue.Queue()  # (epoch, path, gap); path None marks a job's end
         self.lock = threading.Lock()
         self.epoch = 0
         self.pending = 0            # jobs accepted and not yet fully played
         self.ids = itertools.count(1)
         self.engine = None
         self.player = None
-        self.stopped = threading.Event()
         TMP.mkdir(parents=True, exist_ok=True)
         threading.Thread(target=self._generate_loop, daemon=True).start()
-        threading.Thread(target=self._play_loop, daemon=True).start()
 
-    def say(self, lines, gap: float, interrupt: bool, best_of: int) -> int:
+    def say(self, lines, gap: float, interrupt: bool) -> int:
         if interrupt:
             self.stop()
         with self.lock:
             job = next(self.ids)
             self.pending += 1
-            self.jobs.put((self.epoch, job, lines, gap, best_of, None))
+            self.jobs.put((self.epoch, job, lines, gap, 1, None))
         return job
 
     def render(self, lines, gap: float, best_of: int, out: Path) -> float:
@@ -87,7 +92,6 @@ class Speaker:
                 if render:  # release the waiting /render request
                     render[2]["error"] = "stopped"
                     render[1].set()
-            self.stopped.set()
             if self.player and self.player.poll() is None:
                 self.player.kill()
 
@@ -111,6 +115,10 @@ class Speaker:
                 t0 = time.perf_counter()
                 self.engine = CaramelEngine()
                 log(f"loaded in {time.perf_counter() - t0:.1f}s")
+            if not render:
+                self._play(epoch, job, lines, gap)
+                last_used = time.monotonic()
+                continue
             parts = []
             for i, line in enumerate(lines):
                 if epoch != self.epoch:
@@ -120,18 +128,63 @@ class Speaker:
                         line["text"], voice=line["voice"], style=line["tone"],
                         best_of=best_of, output=TMP / f"{job}-{i}.wav")
                     log(f"job {job} line {i + 1}/{len(lines)}: {dur:.1f}s audio in {took:.1f}s")
-                    if render:
-                        parts.append(sf.read(str(path), dtype="float32")[0])
-                        path.unlink()
-                    else:
-                        self.clips.put((epoch, path, gap))
+                    parts.append(sf.read(str(path), dtype="float32")[0])
+                    path.unlink()
                 except Exception as exc:
                     log(f"job {job} line {i + 1} failed: {exc}")
-            if render:
-                self._write_render(render, parts, gap, epoch != self.epoch)
-            else:
-                self.clips.put((epoch, None, 0))
+            self._write_render(render, parts, gap, epoch != self.epoch)
             last_used = time.monotonic()
+
+    def _stream(self, line: dict):
+        """Yield samples in 320 ms chunks. engine.stream() fixes 7 steps and the normal tone;
+        this is the same loop at generate()'s defaults, so it speaks the same take as best_of=1."""
+        e, state, pending = self.engine, {}, []
+        for patch in e._patches(line["text"], line["voice"], 697, 16, line["tone"], "cosine125_180"):
+            pending.append(patch)
+            if len(pending) == 2:
+                yield e.vocoder.decode(mx.concatenate(pending, axis=1), state)
+                pending.clear()
+        if pending:
+            yield e.vocoder.decode(pending[0], state)
+
+    def _play(self, epoch: int, job: int, lines, gap: float):
+        """Stream a job into one ffplay; writes block once ffplay holds about a second, which paces generation."""
+        with self.lock:
+            if epoch != self.epoch:
+                return
+            self.player = player = subprocess.Popen(FFPLAY, stdin=subprocess.PIPE, bufsize=0)
+        silence = np.zeros(int(gap * SAMPLE_RATE), dtype=np.float32).tobytes()
+        try:
+            for i, line in enumerate(lines):
+                if i:
+                    player.stdin.write(silence)  # covers the next line's prefill
+                t0, first, samples = time.perf_counter(), None, 0
+                try:
+                    for chunk in self._stream(line):
+                        if epoch != self.epoch:
+                            raise BrokenPipeError
+                        player.stdin.write(np.clip(chunk.reshape(-1) * GAIN, -1, 1).astype(np.float32).tobytes())
+                        first = first or time.perf_counter() - t0
+                        samples += chunk.size
+                except BrokenPipeError:
+                    raise
+                except Exception as exc:
+                    log(f"job {job} line {i + 1} failed: {exc}")
+                    continue
+                log(f"job {job} line {i + 1}/{len(lines)}: {samples / SAMPLE_RATE:.1f}s audio, "
+                    f"first sound after {first or 0:.2f}s, done in {time.perf_counter() - t0:.1f}s")
+            player.stdin.close()
+            player.wait()
+        except BrokenPipeError:  # stop() killed the player, or ffplay died
+            if epoch == self.epoch:
+                log(f"job {job}: player exited early ({player.poll()})")
+            player.kill()
+            player.stdin.close()
+            player.wait()
+        mx.clear_cache()
+        with self.lock:
+            if epoch == self.epoch:
+                self.pending = max(0, self.pending - 1)
 
     @staticmethod
     def _write_render(render, parts, gap: float, stopped: bool):
@@ -149,28 +202,6 @@ class Speaker:
             result["error"] = str(exc)
         finally:
             done.set()
-
-    def _play_loop(self):
-        while True:
-            epoch, path, gap = self.clips.get()
-            if epoch != self.epoch:
-                if path:
-                    path.unlink(missing_ok=True)
-                continue
-            if path is None:
-                with self.lock:
-                    if epoch == self.epoch:
-                        self.pending = max(0, self.pending - 1)
-                continue
-            with self.lock:
-                if epoch != self.epoch:  # stop() landed after the check above
-                    path.unlink(missing_ok=True)
-                    continue
-                self.stopped.clear()
-                self.player = subprocess.Popen(["afplay", str(path)])
-            self.player.wait()
-            path.unlink(missing_ok=True)
-            self.stopped.wait(gap)  # exact silence between lines; stop() cuts it short
 
 
 def parse_say(req: dict) -> tuple:
@@ -242,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, AttributeError) as exc:
             return self._send(400, {"error": str(exc)})
         if self.path == "/say":
-            return self._send(202, {"job": self.server.speaker.say(lines, gap, interrupt, best_of)})
+            return self._send(202, {"job": self.server.speaker.say(lines, gap, interrupt)})
         try:
             seconds = self.server.speaker.render(lines, gap, best_of, out)
         except RuntimeError as exc:
@@ -255,6 +286,8 @@ def main():
     p.add_argument("--port", type=int, default=7861)
     p.add_argument("--idle", type=float, default=600, help="Seconds without work before the model unloads (default 600).")
     args = p.parse_args()
+    if not os.access(FFPLAY[0], os.X_OK):
+        sys.exit(f"speakd: {FFPLAY[0]} not found; brew install ffmpeg")
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.speaker = Speaker(args.idle)
     log(f"listening on 127.0.0.1:{args.port}, unload after {args.idle:.0f}s idle")

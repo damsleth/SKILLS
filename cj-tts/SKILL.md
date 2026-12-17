@@ -5,7 +5,7 @@ description: Say text out loud on the Mac speakers with Caramel-2, a local Engli
 
 # cj-tts
 
-`speak` sends lines to `speakd`, a local daemon that keeps Caramel-2 loaded and plays each line on the speakers as soon as it is rendered. `speak` returns at once; the audio plays in the background, so continue with the task while it talks.
+`speak` sends lines to `speakd`, a local daemon that keeps Caramel-2 loaded and streams the audio to the speakers while it renders. `speak` returns at once; the audio plays in the background, so continue with the task while it talks.
 
 If `speak` is not on PATH, call it by path from this skill folder. If `speak --status` cannot reach the daemon, follow [references/setup.md](references/setup.md).
 
@@ -37,7 +37,7 @@ speak -o out.wav -    # render to a file, never play
 
 `speak` prints `playing on <device>` or the `saved …: afplay` line; the output tells you which happened.
 
-Rows are `voice|tone|text`, or plain text that takes `-v`/`-t`. Voices `f` and `m`; tones `normal`, `thinking`, `happy`, `excited`, `serious`, `shout`. `-b 4` renders four takes per line and keeps the cleanest: about twice the time, for text that is saved or played to others. `-g` sets the exact silence between lines (default 0.4 s).
+Rows are `voice|tone|text`, or plain text that takes `-v`/`-t`. Voices `f` and `m`; tones `normal`, `thinking`, `happy`, `excited`, `serious`, `shout`. `-b 4` renders four takes per line and keeps the cleanest: about twice the time, for saved files only (live playback streams a single take). `-g` sets the exact silence between lines (default 0.4 s).
 
 ## Writing for the ear
 
@@ -53,4 +53,4 @@ The voice is a person talking, so write what a person would say, then pick a ton
 
 Speech is for interactive sessions: a scheduled or unattended run stays silent unless the user asked for sound there.
 
-Rendering runs at about 0.7× real time on an M-series Pro, plus about four seconds to the first sound from cold. That suits briefings and notices, not live back-and-forth conversation.
+Live playback starts about a third of a second after `speak` (plus about a second when the model is cold) and keeps ahead of the voice from there. A saved file waits for the whole script: rendering runs at about 0.65× real time on an M-series Pro, so a one-minute briefing takes about forty seconds.
