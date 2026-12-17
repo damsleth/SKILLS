@@ -1,6 +1,7 @@
-"""speakd: keeps Caramel-2 warm and plays scripts of lines on the Mac speakers.
+"""speakd: keeps Caramel-2 (English) and Phonon (Norwegian) warm and plays scripts of lines on the Mac speakers.
 
-POST /say    {"lines":[{"text","voice","tone"}], "gap":0.4, "interrupt":false} -> 202 {"job":n}
+POST /say    {"lines":[{"text","voice","tone","lang"}], "gap":0.4, "interrupt":false} -> 202 {"job":n}
+             lang "en" (default, Caramel-2) or "no" (Phonon 40m Norwegian; tone is ignored)
 POST /render same body plus "out": "/abs/path.wav"; renders the lines into one file instead of playing,
              blocks until done -> 200 {"path","seconds"}
 POST /stop   stop playback, clear the queue
@@ -9,9 +10,10 @@ GET  /status {"loaded","speaking","queued"}
 /say streams: audio reaches the speakers in 320 ms chunks as the model makes
 them, so the first sound comes a fraction of a second after the request. Only
 /render uses best_of and full mastering. The model unloads after --idle seconds
-without work and reloads (about a second) on the next request.
+without work and reloads on the next request; each model loads on its first line.
 
-Run it with the Caramel-2 checkout's venv; CARAMEL_HOME (default ~/code/caramel-2) locates it.
+Run it with the Caramel-2 checkout's venv (with `ptts` installed for Norwegian);
+CARAMEL_HOME (default ~/code/caramel-2) locates it.
 """
 
 import argparse
@@ -32,6 +34,7 @@ from pathlib import Path
 import mlx.core as mx
 import numpy as np
 import soundfile as sf
+from scipy.signal import resample_poly
 
 sys.path.insert(0, os.path.expanduser(os.environ.get("CARAMEL_HOME", "~/code/caramel-2")))
 from caramel import SAMPLE_RATE, STYLES, VOICES, CaramelEngine  # noqa: E402
@@ -39,13 +42,18 @@ from caramel import SAMPLE_RATE, STYLES, VOICES, CaramelEngine  # noqa: E402
 MAX_REQUEST_BYTES = 1_000_000
 MAX_LINES = 200
 MAX_LINE_CHARS = 1000
+PHONON_MODEL = "hf://gradium/phonon-40m-no"
+# launchd has no HF token for the gated repo, so read the cache setup.md fills from a logged-in shell.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+PHONON_VOICES = {"caramel-2-female": "Hanne", "caramel-2-male": "Morten"}
+PHONON_EDGE = 16  # input samples of context the streaming resampler keeps on each side of a chunk
 TMP = Path(tempfile.gettempdir()) / "speakd"
 # launchd's PATH lacks Homebrew, hence the fallback.
 FFPLAY = [shutil.which("ffplay") or "/opt/homebrew/bin/ffplay", "-nostats", "-nodisp", "-autoexit", "-loglevel", "error",
           "-f", "f32le", "-sample_rate", str(SAMPLE_RATE), "-ch_layout", "mono", "-i", "-"]
 # shortcut: one fixed gain lifts raw vocoder output (about -20 LUFS) to near the -16 LUFS /render masters to;
 # master per line if loudness drifts audibly between lines.
-GAIN = 10 ** (4 / 20)
+GAIN = {"en": 10 ** (4 / 20), "no": 10 ** (5 / 20)}  # Phonon's raw output is about -23 dBFS RMS, 3 dB quieter
 
 
 def log(msg: str):
@@ -61,6 +69,7 @@ class Speaker:
         self.pending = 0            # jobs accepted and not yet fully played
         self.ids = itertools.count(1)
         self.engine = None
+        self.phonon = None
         self.player = None
         TMP.mkdir(parents=True, exist_ok=True)
         threading.Thread(target=self._generate_loop, daemon=True).start()
@@ -96,25 +105,21 @@ class Speaker:
                 self.player.kill()
 
     def status(self) -> dict:
-        return {"loaded": self.engine is not None, "speaking": self.pending > 0, "queued": self.jobs.qsize()}
+        return {"loaded": self.engine is not None or self.phonon is not None, "speaking": self.pending > 0, "queued": self.jobs.qsize()}
 
-    # MLX arrays belong to the thread that made them, so this thread alone loads, runs and frees the model.
+    # MLX arrays belong to the thread that made them, so this thread alone loads, runs and frees the models.
     def _generate_loop(self):
         last_used = time.monotonic()
         while True:
             try:
                 epoch, job, lines, gap, best_of, render = self.jobs.get(timeout=5)
             except queue.Empty:
-                if self.engine is not None and time.monotonic() - last_used > self.idle:
-                    self.engine = None
+                if (self.engine is not None or self.phonon is not None) and time.monotonic() - last_used > self.idle:
+                    self.engine = self.phonon = None
                     gc.collect()
                     mx.clear_cache()
                     log(f"unloaded after {self.idle:.0f}s idle, active memory {mx.get_active_memory() / 1e9:.2f} GB")
                 continue
-            if self.engine is None:
-                t0 = time.perf_counter()
-                self.engine = CaramelEngine()
-                log(f"loaded in {time.perf_counter() - t0:.1f}s")
             if not render:
                 self._play(epoch, job, lines, gap)
                 last_used = time.monotonic()
@@ -124,21 +129,62 @@ class Speaker:
                 if epoch != self.epoch:
                     break
                 try:
-                    path, dur, took = self.engine.generate(
-                        line["text"], voice=line["voice"], style=line["tone"],
-                        best_of=best_of, output=TMP / f"{job}-{i}.wav")
-                    log(f"job {job} line {i + 1}/{len(lines)}: {dur:.1f}s audio in {took:.1f}s")
-                    parts.append(sf.read(str(path), dtype="float32")[0])
-                    path.unlink()
+                    if line["lang"] == "no":
+                        t0 = time.perf_counter()
+                        wav = self._phonon().synth(line["text"], voice=PHONON_VOICES[line["voice"]])
+                        wav = np.clip(resample_poly(wav, 2, 1) * GAIN["no"], -1, 1).astype(np.float32)
+                        dur, took = len(wav) / SAMPLE_RATE, time.perf_counter() - t0
+                        parts.append(wav)
+                    else:
+                        path, dur, took = self._caramel().generate(
+                            line["text"], voice=line["voice"], style=line["tone"],
+                            best_of=best_of, output=TMP / f"{job}-{i}.wav")
+                        parts.append(sf.read(str(path), dtype="float32")[0])
+                        path.unlink()
+                    log(f"job {job} line {i + 1}/{len(lines)} ({line['lang']}): {dur:.1f}s audio in {took:.1f}s")
                 except Exception as exc:
                     log(f"job {job} line {i + 1} failed: {exc}")
             self._write_render(render, parts, gap, epoch != self.epoch)
             last_used = time.monotonic()
 
+    def _caramel(self):
+        if self.engine is None:
+            t0 = time.perf_counter()
+            self.engine = CaramelEngine()
+            log(f"caramel loaded in {time.perf_counter() - t0:.1f}s")
+        return self.engine
+
+    def _phonon(self):
+        if self.phonon is None:
+            import ptts  # only Norwegian needs it
+            t0 = time.perf_counter()
+            ptts.set_num_threads(4)  # the one-thread-per-core default is slower for a single stream
+            self.phonon = ptts.TTS(PHONON_MODEL, lang="no")
+            log(f"phonon loaded in {time.perf_counter() - t0:.1f}s")
+        return self.phonon
+
+    def _stream_phonon(self, line: dict):
+        """Yield Phonon's 24 kHz chunks resampled to 48 kHz. Each chunk is filtered with PHONON_EDGE samples of
+        its neighbours so chunk joints do not click; the last PHONON_EDGE input samples wait for the next chunk."""
+        ctx, hold = np.zeros(PHONON_EDGE, np.float32), np.zeros(0, np.float32)
+        with self._phonon().stream(line["text"], voice=PHONON_VOICES[line["voice"]]) as audio:
+            for chunk in audio:
+                x = np.concatenate([hold, chunk])
+                if len(x) <= PHONON_EDGE:
+                    hold = x
+                    continue
+                done, hold = x[:-PHONON_EDGE], x[-PHONON_EDGE:]
+                y = resample_poly(np.concatenate([ctx, done, hold]), 2, 1)
+                yield y[2 * len(ctx):2 * (len(ctx) + len(done))].astype(np.float32)
+                ctx = done[-PHONON_EDGE:] if len(done) >= PHONON_EDGE else np.concatenate([ctx, done])[-PHONON_EDGE:]
+        yield resample_poly(np.concatenate([ctx, hold]), 2, 1)[2 * len(ctx):].astype(np.float32)
+
     def _stream(self, line: dict):
         """Yield samples in 320 ms chunks. engine.stream() fixes 7 steps and the normal tone;
         this is the same loop at generate()'s defaults, so it speaks the same take as best_of=1."""
-        e, state, pending = self.engine, {}, []
+        if line["lang"] == "no":
+            return (yield from self._stream_phonon(line))
+        e, state, pending = self._caramel(), {}, []
         for patch in e._patches(line["text"], line["voice"], 697, 16, line["tone"], "cosine125_180"):
             pending.append(patch)
             if len(pending) == 2:
@@ -163,7 +209,7 @@ class Speaker:
                     for chunk in self._stream(line):
                         if epoch != self.epoch:
                             raise BrokenPipeError
-                        player.stdin.write(np.clip(chunk.reshape(-1) * GAIN, -1, 1).astype(np.float32).tobytes())
+                        player.stdin.write(np.clip(chunk.reshape(-1) * GAIN[line["lang"]], -1, 1).astype(np.float32).tobytes())
                         first = first or time.perf_counter() - t0
                         samples += chunk.size
                 except BrokenPipeError:
@@ -171,7 +217,7 @@ class Speaker:
                 except Exception as exc:
                     log(f"job {job} line {i + 1} failed: {exc}")
                     continue
-                log(f"job {job} line {i + 1}/{len(lines)}: {samples / SAMPLE_RATE:.1f}s audio, "
+                log(f"job {job} line {i + 1}/{len(lines)} ({line['lang']}): {samples / SAMPLE_RATE:.1f}s audio, "
                     f"first sound after {first or 0:.2f}s, done in {time.perf_counter() - t0:.1f}s")
             player.stdin.close()
             player.wait()
@@ -213,13 +259,16 @@ def parse_say(req: dict) -> tuple:
         text = str(ln.get("text", "")).strip() if isinstance(ln, dict) else ""
         voice = ln.get("voice", VOICES[0]) if isinstance(ln, dict) else None
         tone = ln.get("tone", "normal") if isinstance(ln, dict) else None
+        lang = ln.get("lang", "en") if isinstance(ln, dict) else None
         if not 0 < len(text) <= MAX_LINE_CHARS:
             raise ValueError(f"each line needs text of 1 to {MAX_LINE_CHARS} characters")
         if voice not in VOICES:
             raise ValueError(f"voice must be one of {', '.join(VOICES)}")
         if tone not in STYLES:
             raise ValueError(f"tone must be one of {', '.join(STYLES)}")
-        out.append({"text": text, "voice": voice, "tone": tone})
+        if lang not in ("en", "no"):
+            raise ValueError("lang must be en or no")
+        out.append({"text": text, "voice": voice, "tone": tone, "lang": lang})
     gap = float(req.get("gap", 0.4))
     best_of = int(req.get("best_of", 1))
     if not 0 <= gap <= 5 or not 1 <= best_of <= 4:
@@ -282,9 +331,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Caramel-2 speech daemon.")
+    p = argparse.ArgumentParser(description="Caramel-2 and Phonon speech daemon.")
     p.add_argument("--port", type=int, default=7861)
-    p.add_argument("--idle", type=float, default=600, help="Seconds without work before the model unloads (default 600).")
+    p.add_argument("--idle", type=float, default=600, help="Seconds without work before the models unload (default 600).")
     args = p.parse_args()
     if not os.access(FFPLAY[0], os.X_OK):
         sys.exit(f"speakd: {FFPLAY[0]} not found; brew install ffmpeg")

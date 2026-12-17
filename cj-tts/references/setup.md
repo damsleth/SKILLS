@@ -1,6 +1,6 @@
 # cj-tts setup
 
-Needs a Mac with Apple Silicon, about 4 GB of free disk, `git`, `uv` and `ffmpeg` (`brew install uv ffmpeg`).
+Needs a Mac with Apple Silicon, about 5 GB of free disk, `git`, `uv` and `ffmpeg` (`brew install uv ffmpeg`).
 
 ## 1. Caramel-2
 
@@ -14,6 +14,22 @@ uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
 A checkout elsewhere works when `CARAMEL_HOME` points to it, in the launchd agent below too.
+
+## 1b. Phonon (Norwegian)
+
+Norwegian runs on Gradium's [Phonon](https://github.com/gradium-ai/xn-ptts) 40m model through its `ptts` wheel (a Rust runtime, no PyTorch), installed into the same venv:
+
+```bash
+uv pip install --python "$CARAMEL_HOME/.venv/bin/python" ptts scipy
+```
+
+The model is gated (CC BY-NC 4.0, so non-commercial use only). Accept its terms at <https://huggingface.co/gradium/phonon-40m-no>, then log in with `"$CARAMEL_HOME/.venv/bin/hf" auth login`. speakd runs offline from the Hugging Face cache (launchd has no token), so download the model (about 160 MB) and the voices `Hanne` (`-v f`) and `Morten` (`-v m`) once from that logged-in shell:
+
+```bash
+"$CARAMEL_HOME/.venv/bin/python" -c 'import ptts; t = ptts.TTS("hf://gradium/phonon-40m-no", lang="no"); [t.synth("Hei.", voice=v) for v in ("Hanne", "Morten")]'
+```
+
+Without the package or the cached model, English still works and Norwegian lines fail in the log.
 
 ## 2. speakd as a launchd agent
 
@@ -46,13 +62,13 @@ ln -sf "$SKILL_DIR/speak" "$HOME/.local/bin/speak"
 speak --status
 ```
 
-`{"loaded": false, "speaking": false, "queued": 0}` means it is up; the model loads on the first line. Errors and per-line timings go to `~/Library/Logs/speakd.log`.
+`{"loaded": false, "speaking": false, "queued": 0}` means it is up; each model loads on its first line (Caramel-2 about a second, Phonon about three). Errors and per-line timings go to `~/Library/Logs/speakd.log`.
 
 ## HTTP API
 
 Any local client can drive the daemon directly. Requests must use host `127.0.0.1:7861` or `localhost:7861`, carry no foreign `Origin`, and POST `Content-Type: application/json`; anything else gets 403, so web pages cannot reach the speakers.
 
-- `POST /say` `{"lines":[{"text","voice":"caramel-2-female|caramel-2-male","tone"}],"gap":0.4,"interrupt":false}` → 202 `{"job":n}`; streams to the speakers through `ffplay` as it renders
+- `POST /say` `{"lines":[{"text","voice":"caramel-2-female|caramel-2-male","tone","lang":"en|no"}],"gap":0.4,"interrupt":false}` → 202 `{"job":n}`; streams to the speakers through `ffplay` as it renders. `lang` defaults to `en` (Caramel-2); `no` uses Phonon, which maps the two voices to a female and a male Norwegian voice and ignores `tone`
 - `POST /render`: the same body plus `"out": "/abs/path.wav"` and optional `"best_of": 1-4`; renders all lines into that file instead of playing, and answers when done → 200 `{"path","seconds"}`
 - `POST /stop` → 200
 - `GET /status` → `{"loaded","speaking","queued"}`
