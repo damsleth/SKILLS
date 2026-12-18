@@ -1,6 +1,8 @@
 # Spoken replies
 
-`speak-reply` says the lead of an agent's final reply out loud through `speak`. It drops code blocks, tables, headings, links, paths, inline code and emoji, keeps the first paragraph (3 sentences, 400 characters at most) and passes `-l no` when the text looks Norwegian. It detaches `speak`, so a hook returns at once.
+`speak-reply` says the lead of an agent's final reply out loud through `speak`. It drops code blocks, tables, headings, links, paths, inline code and emoji and keeps the first paragraph (3 sentences, 400 characters at most). It detaches `speak`, so a hook returns at once.
+
+The daemon picks the voice from the language of the whole reply, queues the reply behind whatever is playing, and labels it with its source (`claude · myrepo`: the harness from the payload's transcript path, the folder from its `cwd`). A reply identical to the same source's last one is skipped, and a newer reply replaces an older one from the same source that is still waiting.
 
 It does nothing unless `~/.config/cj-skills/cj-tts.md` has this line (off when missing):
 
@@ -8,14 +10,13 @@ It does nothing unless `~/.config/cj-skills/cj-tts.md` has this line (off when m
 replies: on
 ```
 
-It also stays quiet when the turn already spoke through the VoiceMode MCP `converse` tool.
+It also stays quiet when the turn already spoke through the VoiceMode MCP `converse` tool, and inside an `agent-bridge` call.
 
 ```bash
-ln -sf "$(pwd)/speak-reply" "$HOME/.local/bin/speak-reply"   # run from the skill folder
-speak-reply <<< "Hello there. This is a test."
+speak-reply <<< "Hello there. This is a test."   # installed by the cj-tts repo's `make install`
 ```
 
-Input is plain markdown on stdin, or a Stop-hook JSON payload (`last_assistant_message`, `transcript_path`).
+Input is plain markdown on stdin, or a Stop-hook JSON payload (`last_assistant_message`, `transcript_path`, `cwd`). A plain-text caller names itself with `speak-reply --source "omp · myrepo"`.
 
 ## Claude Code
 
@@ -37,7 +38,7 @@ Put an extension in `~/.omp/agent/extensions/` that listens to `session_stop`. I
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 export default function speakReply(pi: ExtensionAPI) {
 	pi.on("session_stop", event => {
@@ -49,7 +50,8 @@ export default function speakReply(pi: ExtensionAPI) {
 			const names = Array.isArray(m.content) ? m.content.map((b: any) => (b.type === "toolCall" ? b.name.toLowerCase() : "")) : [];
 			if (names.some((n: string) => n.includes("voicemode") && n.includes("converse"))) return;
 		}
-		spawnSync(join(homedir(), ".local/bin/speak-reply"), [], { input: text, stdio: ["pipe", "ignore", "ignore"], timeout: 3000 });
+		const source = `omp · ${basename(process.cwd())}`;
+		spawnSync(join(homedir(), ".local/bin/speak-reply"), ["--source", source], { input: text, stdio: ["pipe", "ignore", "ignore"], timeout: 3000 });
 	});
 }
 ```
@@ -57,4 +59,5 @@ export default function speakReply(pi: ExtensionAPI) {
 ## Limits
 
 - The voice follows `speak`'s `autoplay:` setting; with `headphones` and speakers active the line is saved to a file instead of played.
-- Language detection is a heuristic (æ/ø/å or Norwegian function words). A Norwegian reply read as English comes out as gibberish from the English voice.
+- Language detection counts common Norwegian and English words over the whole reply. A short reply with none of them falls back to English, and a Norwegian reply read by the English voice comes out as gibberish; set the language in the menu bar app when that keeps happening.
+- Every session with the hook speaks. Mute from the menu bar app, or set `replies: off`.
