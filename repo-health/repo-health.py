@@ -96,6 +96,88 @@ def unversioned(root, repos):
     return out
 
 
+# ── remote probe ─────────────────────────────────────────────────────────
+# A failed ls-remote is not a verdict. Only one failure mode proves the
+# repo is gone: the host answered, auth succeeded (or was not needed),
+# and it said "not found". Auth and network failures prove nothing about
+# the repo, and GitHub makes an unauthenticated private repo look exactly
+# like a nonexistent one, so an https probe without a credential helper
+# can never honestly report "dead".
+
+NETWORK_RE = re.compile(
+    r"could not resolve host|name or service not known|connection refused|"
+    r"connection timed out|operation timed out|network is unreachable|"
+    r"no route to host|connection reset|timed out", re.I)
+AUTH_RE = re.compile(
+    r"permission denied|authentication failed|host key verification failed|"
+    r"could not read username|terminal prompts disabled|access denied|"
+    r"invalid username or password|returned error: 40[13]", re.I)
+NOT_FOUND_RE = re.compile(
+    r"repository not found|not found|does not appear to be a git repository|"
+    r"returned error: 404", re.I)
+
+
+def probe_verdict(url, stderr, has_helper):
+    """Classify a failed ls-remote: 'dead', 'auth', or 'network'.
+
+    'auth'/'network' mean unverified, the repo may be fine. A https
+    not-found only counts as dead when a credential helper was in play;
+    without one, private and nonexistent are indistinguishable.
+    """
+    if NETWORK_RE.search(stderr):
+        return "network"
+    if AUTH_RE.search(stderr):
+        return "auth"
+    if NOT_FOUND_RE.search(stderr):
+        if url.startswith(("http://", "https://")) and not has_helper:
+            return "auth"
+        return "dead"
+    return "auth"   # unknown failure: unverified beats a false dead
+
+
+def probe_remote(repo, url):
+    """ls-remote origin. Returns None if alive, else 'dead'/'auth'/'network'."""
+    # A local-path origin needs no probe: existence is the whole question,
+    # and git's stderr for a missing path is indistinguishable from auth.
+    local = url.removeprefix("file://")
+    if local.startswith(("/", ".", "~")):
+        return None if pathlib.Path(local).expanduser().exists() else "dead"
+    ok, helper = git(repo, "config", "--get-regexp", r"^credential(\..*)?\.helper$")
+    has_helper = ok and bool(helper)
+
+    def ls_remote(*extra):
+        # err=True: stderr is the evidence the verdict is classified from.
+        return git(repo, *extra, "ls-remote", "--exit-code", "-h", "origin",
+                   timeout=LSREMOTE_TIMEOUT, err=True)
+
+    # Probe the origin as configured first. On a box where ssh works
+    # unattended (kvps) this succeeds and the https rewrite, with its
+    # private-looks-dead failure mode, never runs. BatchMode keeps an
+    # unattended run from hanging on a prompt; don't clobber a configured
+    # sshCommand, it may carry the identity that makes auth work.
+    extra = []
+    if not git(repo, "config", "core.sshCommand")[0]:
+        extra = ["-c", "core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=5"]
+    alive, stderr = ls_remote(*extra)
+    if alive:
+        return None
+    verdict = probe_verdict(url, stderr, has_helper)
+
+    # ssh auth failed but https might work through the credential helper
+    # (the Mac case: agent approval prompt ssh cannot answer unattended).
+    # Only retry when a helper actually exists; without one the https
+    # probe cannot tell private from dead, so it adds no information.
+    if verdict == "auth" and has_helper and "github.com" in url \
+            and not url.startswith(("http://", "https://")):
+        alive, stderr = ls_remote(
+            "-c", "url.https://github.com/.insteadOf=git@github.com:",
+            "-c", "url.https://github.com/.insteadOf=ssh://git@github.com/")
+        if alive:
+            return None
+        verdict = probe_verdict("https://github.com/", stderr, has_helper)
+    return verdict
+
+
 # ── per-repo checks ──────────────────────────────────────────────────────
 
 def check(root, rel, tier, network, stale_days):
@@ -196,16 +278,16 @@ def check(root, rel, tier, network, stale_days):
     if network:
         ok, url = git(repo, "remote", "get-url", "origin")
         if ok and url:
-            # https, not ssh: an unattended run cannot answer the ssh agent's approval
-            # prompt, and https auth goes through the git credential helper (gh)
-            alive, _ = git(repo, "-c", "url.https://github.com/.insteadOf=git@github.com:",
-                           "-c", "url.https://github.com/.insteadOf=ssh://git@github.com/",
-                           "ls-remote", "--exit-code", "-h", "origin",
-                           timeout=LSREMOTE_TIMEOUT)
-            if not alive:
+            verdict = probe_remote(repo, url)
+            if verdict == "dead":
                 r["dead_remote"] = url
                 r["notes"].append(f"**dead remote** `{url}`")
                 r["score"] += 20
+            elif verdict:
+                # unverified: visible in the table, but no score and no
+                # Top-5 slot, it indicts this machine's setup, not the repo
+                r["unverified_remote"] = verdict
+                r["notes"].append(f"remote unverified ({verdict}) `{url}`")
 
     # agent co-author trailers. One pass gives both the count and how many
     # humans ever committed here, history is only safe to rewrite when nobody
@@ -302,6 +384,7 @@ def render(results, untiered, unversioned_dirs, root, network, elapsed):
           f"| Stale local branches | {n('stale_branches')} |",
           f"| Missing baseline files | {n('missing')} |",
           f"| Dead remotes | {n('dead_remote')} |",
+          f"| Unverified remotes | {n('unverified_remote')} |",
           f"| Agent co-author trailers | {n('agent_coauthors')} |",
           f"| Untiered repos | {len(untiered)} |",
           f"| Unversioned dirs | {len(unversioned_dirs)} |", ""]
