@@ -22,7 +22,7 @@ TARGETS=(
 [ -d "$HOME/.gemini/config" ] && TARGETS+=("$HOME/.gemini/config/skills")
 
 # "All skills" library: real (non-symlink) skill folders kept in
-# ~/.agents/skills, copied (not symlinked) into Claude/Codex/Copilot.
+# ~/.agents/skills, copied (not symlinked) into Claude/Codex/Copilot/Antigravity.
 # Disabling moves the folder out to skills-unused instead of deleting it.
 AGENTS_SKILLS_DIR="$HOME/.agents/skills"
 AGENTS_UNUSED_DIR="$HOME/.agents/skills-unused"
@@ -31,6 +31,7 @@ COPY_TARGETS=(
     "$HOME/.codex/skills"
     "$HOME/.copilot/skills"
 )
+[ -d "$HOME/.gemini/config" ] && COPY_TARGETS+=("$HOME/.gemini/config/skills")
 
 # ── Extra skill folders (user config) ──
 #
