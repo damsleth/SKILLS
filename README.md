@@ -6,6 +6,7 @@ A collection of public, reusable skills for AI coding agents (Claude Code, Codex
 
 | Skill | Description |
 |-------|-------------|
+| **blood** | Write, test and ship code in the Blood systems language: syntax table, everyday `std` signatures, CLI, pitfalls. Vendored unmodified from [anomalyco/blood](https://github.com/anomalyco/blood) `skills/blood` at v0.0.19 (MIT, see `blood/LICENSE`). |
 | **cj-ab** | Agent bridge: hand one prompt (plus an optional file) to claude, codex or copilot and get the answer back as text: delegation, second opinions, code translation, alternative drafts. Bundled `agent-bridge` CLI. |
 | **cj-ambition** | Raise the ambition of a task along one axis before executing: altitude (goal beyond the goal), depth (deeper not bigger, expert instruments, outside judge), range (assemble the crew from other fields). Distilled from Felix Rieseberg's "How to be more ambitious". |
 | **cj-automate** | Audit a workflow and propose automations ordered by leverage: remove humans from transport steps first, collapse waits second, optimize speed last |
