@@ -4,7 +4,7 @@ set -euo pipefail
 # ─────────────────────────────────────────────────────────────
 # Skill installer/uninstaller with interactive checkbox UI
 # Discovers skills (folders with SKILL.md) in this directory
-# and symlinks them into Claude, Codex, and Copilot skill dirs.
+# and symlinks them into Claude, Codex, Copilot and Antigravity skill dirs.
 # ─────────────────────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,6 +18,8 @@ TARGETS=(
 # Optional target: only added when the parent dir already exists.
 # Avoids creating tool dirs for tools the user hasn't installed.
 [ -d "$HOME/.agents" ] && TARGETS+=("$HOME/.agents/skills")
+# Antigravity discovers global skills in ~/.gemini/config/skills.
+[ -d "$HOME/.gemini/config" ] && TARGETS+=("$HOME/.gemini/config/skills")
 
 # "All skills" library: real (non-symlink) skill folders kept in
 # ~/.agents/skills, copied (not symlinked) into Claude/Codex/Copilot.

@@ -35,7 +35,7 @@ Run the interactive installer to symlink skills into your agent's skill director
 ./install-skill.sh
 ```
 
-This creates symlinks in `~/.claude/skills/`, `~/.codex/skills/`, and `~/.copilot/skills/`.
+This creates symlinks in `~/.claude/skills/`, `~/.codex/skills/`, and `~/.copilot/skills/`. `~/.agents/skills/` and Antigravity's `~/.gemini/config/skills/` are added when `~/.agents` and `~/.gemini/config` exist.
 
 Extra skill folders (e.g. a private repo) can be added from the menu with `a` and removed with `ctrl+d` on the folder header. They are stored in `~/.agents/install-skill.json`.
 
